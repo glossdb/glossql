@@ -105,9 +105,10 @@ Statement identity is content: the recipe SQL and the schema it produces.
 An unchanged re-declaration is a no-op; a changed one supersedes and
 loads again: the table is replaced whole, in one commit, and the recipe
 it carries is superseded. The loads it holds stay on the catalog,
-as every load does. Glosses stay — no machinery deletes knowledge;
-a gloss on a column the new load re-derived, retyped or dropped reads
-as `stale`, one on a column it kept stays `current` (§5.2). `DROP
+as every load does. Glosses stay — no machinery deletes knowledge.
+When the recipe's SQL text differs from the SQL of the recipe it
+supersedes, every gloss on the table and on each of its columns reads
+as `stale`, and is confirmed by writing it again (§5.2). `DROP
 TABLE` drops the table, and refuses while it holds data or glosses.
 
 ```sql
@@ -388,10 +389,15 @@ DELETE FROM main.glossary WHERE subject = 'orders.amount' AND property = 'unit';
   current rows, `<name>_history` every row. A gloss reads `stale`
   once the definition of its subject changed after that snapshot, the
   node a result reads for it (§6): a column's rows in the lake
-  (retyped, dropped, made again with its table) or a load that
-  derived it otherwise than the load before; a table's rows, its
-  columns' rows ended (dropped, retyped) and a load that derived a
-  column it held otherwise: a column added is new and leaves the
+  (retyped, dropped, made again with its table); a recipe of its
+  table whose SQL text differs from the recipe's before it; or a load
+  of the same SQL that computes the column from other source columns,
+  or from source columns the source delivered under other types, than
+  the load before (each load stores per column its source columns and
+  their types, `imports.lineage`); a table's rows, its columns' rows
+  ended (dropped, retyped), a recipe whose SQL text differs from the
+  recipe's before it, and a load that computes a column it held from
+  other source columns or types: a column added is new and leaves the
   table's gloss current; a view's row, the annotation that defines it and its
   property's row; for a column of a view, the view's row. The lake's
   snapshot id is the only version: a type changed and changed back
@@ -554,9 +560,10 @@ SELECT * FROM definition('itself');
 - `annotations(property, where)`: the annotations of one property;
 - `results(function, where)`: the stored results of one function,
   each with the values it held, once per change (`history`);
-- `definition(where)`: a view's SQL and what it reads, each loaded
-  table with the source it is loaded from, and what the view's joins
-  and filters require of each read of a table.
+- `definition(where)`: a view's SQL and what it reads: each column
+  with the columns of loaded tables it is computed from, each loaded
+  table with the columns read of it and the source it is loaded from,
+  and the column pairs its joins equate.
 
 The where is a place, walked from the function's subject over the
 lineage (`lineage(dataset)`: what a dataset contains, what a view
@@ -587,16 +594,23 @@ place's walk passed (a view's lineage, a table's relationships, which
 views of a dataset are metrics), so a
 member added to the place later changes a node it read. A view's
 lineage is a stored result of its own, `lineage` on the view
-(`SELECT lineage() FROM <view>`): what the view scans, joins and maps
-and what computes each column, with the nodes its planning read (its
+(`SELECT lineage() FROM <view>`): the loaded tables the view scans with the
+columns read of each, the column pairs its joins equate, and per column
+the columns of loaded tables it is computed from and whether it is a
+ratio, an average or a distinct count; it holds no text of the view's
+expressions. It is stored with the nodes its planning read (its
 definition, and that of each relation and macro its SQL names, through
 the views it reads and the macros it calls) and the relations it reads as rows of `edges`.
 Defining the view stores it in the same write; a change to a relation
 it reads makes it out of date like any result, and computed again with
 the same value it leaves what walked it current. A node changed at the latest
 snapshot one of its catalog rows begins or ends at; rows are ended,
-never deleted. The nodes, and what each read records, are listed in
-`docs/specification/tables/inputs.md`.
+never deleted. A read of the data of a view that reads the stored
+results (`main.results`, `main.results_history`) records the dataset's
+`measurements`: a result of a function whose property is a MEASUREMENT,
+stored with another value, moves them; a FACT's result, a test's result
+and a view's lineage do not. The nodes, and what each read records, are
+listed in `docs/specification/tables/inputs.md`.
 
 A body that reaches the catalog past the read functions, passes a
 read function a what or a where that is not a constant, or names a
